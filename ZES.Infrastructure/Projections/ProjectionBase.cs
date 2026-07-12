@@ -199,8 +199,7 @@ namespace ZES.Infrastructure.Projections
             if (CancellationSource.IsCancellationRequested || e == null)
                 return Task.CompletedTask;
 
-            var tracked = new Tracked<IEvent>(e);
-            CancellationToken.Register(() => tracked.Complete());
+            var tracked = new Tracked<IEvent>(e, CancellationToken);
             Interlocked.Increment(ref _parallel);
             _updateStateBlock.Post(tracked);
             return tracked.Task;
@@ -227,11 +226,12 @@ namespace ZES.Infrastructure.Projections
         }
 
         /// <inheritdoc />
-        public void Dispose()
+        public virtual void Dispose()
         {
             _liveStreamsConnection?.Dispose();
             _allStreamsSubscription?.Dispose();
             Cancel();
+            ClearSinks();
         }
 
         /// <inheritdoc />
@@ -413,6 +413,12 @@ namespace ZES.Infrastructure.Projections
         /// <inheritdoc />
         public void ClearSinks()
         {
+            if (_sinks == null)
+                return;
+            
+            foreach (var sink in _sinks)
+                sink.Dispose();
+            
             _sinks.Clear();
         }
     }

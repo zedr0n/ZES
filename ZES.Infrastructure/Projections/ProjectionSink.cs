@@ -53,8 +53,7 @@ public class ProjectionSink<TState> : IProjectionSink<TState>
         if (_source.CancellationToken.IsCancellationRequested || e == null)
             return Task.CompletedTask;
 
-        var tracked = new Tracked<IEvent>(e);
-        _source.CancellationToken.Register(() => tracked.Complete());
+        var tracked = new Tracked<IEvent>(e, _source.CancellationToken);
 
         Interlocked.Increment(ref _parallel);
         _updateStateBlock.Post(tracked);
@@ -69,6 +68,19 @@ public class ProjectionSink<TState> : IProjectionSink<TState>
         {
             State = new TState();
         }
+    }
+
+    /// <summary>
+    /// Releases unmanaged resources and performs cleanup operations for the <see cref="ProjectionSink{TState}"/> class.
+    /// </summary>
+    /// <remarks>
+    /// Disposes the internal <see cref="ActionBlock{TInput}"/> used for updating the projection state and ensures
+    /// all associated tasks are completed before cleanup.
+    /// </remarks>
+    public void Dispose()
+    {
+        _updateStateBlock.Complete();
+        Reset();
     }
 
     private void UpdateState(Tracked<IEvent> tracked)

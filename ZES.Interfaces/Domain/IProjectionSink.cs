@@ -25,4 +25,13 @@ public interface IProjectionSink<out TState> : IProjectionState<TState>
     /// Resets the sink state to its initial value before a projection rebuild.
     /// </summary>
     void Reset();
+
+    /// <summary>
+    /// Releases resources used by the projection sink and performs necessary cleanup tasks.
+    /// </summary>
+    /// <remarks>
+    /// Implementations are responsible for managing and disposing of resources specific to the projection sink,
+    /// including any associated tasks or stateful objects.
+    /// </remarks>
+    void Dispose();
 }

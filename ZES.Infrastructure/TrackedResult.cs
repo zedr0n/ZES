@@ -11,6 +11,8 @@ namespace ZES.Infrastructure
     public class TrackedResult<T, TResult> : ITracked 
     {
         private readonly TaskCompletionSource<TResult> _tsc;
+        private readonly CancellationTokenRegistration _registration;
+        private int _registrationDisposed;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TrackedResult{T,TResult}"/> class.
@@ -19,9 +21,17 @@ namespace ZES.Infrastructure
         /// <param name="token">Cancellation token</param>
         public TrackedResult(T value, CancellationToken token = default)
         {
-            _tsc = new TaskCompletionSource<TResult>();
+            _tsc = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             Value = value;
-            token.Register(Complete);
+            if (token == CancellationToken.None || !token.CanBeCanceled) 
+                return;
+            
+            _registration = token.Register(
+                static state => ((TrackedResult<T, TResult>)state!).Complete(),
+                this);
+                
+            if (_tsc.Task.IsCompleted)
+                DisposeRegistration();
         }
 
         /// <summary>
@@ -36,14 +46,34 @@ namespace ZES.Infrastructure
         
         /// <inheritdoc />
         public Task Completed => Task;
-        
+
         /// <summary>
         /// Set completion result
         /// </summary>
         /// <param name="result">Completion result</param>
-        public void SetResult(TResult result) { _tsc.SetResult(result); }
+        public void SetResult(TResult result)
+        {
+            if(_tsc.TrySetResult(result))
+                DisposeRegistration();
+        }
 
         /// <inheritdoc />
-        public void Complete() => _tsc.TrySetResult(default(TResult));
+        public void Complete()
+        {
+            if(_tsc.TrySetResult(default(TResult)))
+                DisposeRegistration();
+        }
+
+        /// <summary>
+        /// Releases resources associated with the <see cref="TrackedResult{T,TResult}"/> instance,
+        /// specifically the cancellation token registration if it exists.
+        /// </summary>
+        public void Dispose() => DisposeRegistration();
+
+        private void DisposeRegistration()
+        {
+            if (Interlocked.Exchange(ref _registrationDisposed, 1) == 0)
+                _registration.Dispose();
+        }
     }
 }
